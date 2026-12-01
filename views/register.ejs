@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f2">
+    <title>Create a staff account — Load Ledger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="auth-shell">
+      <a class="brand" href="/register" aria-label="Load Ledger staff registration">
+        <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-truck-fast"></i></span>
+        <span class="brand-name">load<span>ledger</span></span>
+      </a>
+      <section class="panel auth-panel">
+        <div class="section-kicker">STAFF SIGN UP</div>
+        <h1>Create your account</h1>
+        <p class="panel-subtitle">Choose your own username and password. New accounts are staff-only; administrator access can’t be selected here.</p>
+        <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
+        <form action="/register" method="post">
+          <div class="field">
+            <label for="username">USERNAME</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= username %>" autocomplete="username" minlength="3" maxlength="30" required autofocus></div>
+            <small class="amount-hint">3–30 letters, numbers, dots, underscores or hyphens.</small>
+          </div>
+          <div class="field">
+            <label for="password">PASSWORD</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
+            <small class="amount-hint">Use at least 12 characters.</small>
+          </div>
+          <div class="field">
+            <label for="confirm-password">CONFIRM PASSWORD</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
+          </div>
+          <button class="submit-button" type="submit"><span>Create staff account</span><span class="button-arrow"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span></button>
+        </form>
+        <p class="auth-switch">Already registered? <a href="/login">Sign in</a></p>
+      </section>
+      <footer class="auth-footer">A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</footer>
+    </main>
+  </body>
+</html>

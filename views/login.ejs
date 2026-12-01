@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f2">
+    <title>Sign in — Load Ledger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="auth-shell">
+      <a class="brand" href="/login" aria-label="Load Ledger sign in">
+        <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-truck-fast"></i></span>
+        <span class="brand-name">load<span>ledger</span></span>
+      </a>
+      <section class="panel auth-panel">
+        <div class="section-kicker">WELCOME BACK</div>
+        <h1>Sign in to Load Ledger</h1>
+        <p class="panel-subtitle">Sign in with your staff or administrator account.</p>
+        <% if (successMessage) { %><p class="form-success" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> <%= successMessage %></p><% } %>
+        <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
+        <form action="/login" method="post">
+          <div class="field">
+            <label for="username">USERNAME</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= username %>" autocomplete="username" maxlength="30" required autofocus></div>
+          </div>
+          <div class="field">
+            <label for="password">PASSWORD</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+          </div>
+          <button class="submit-button" type="submit"><span>Sign in</span><span class="button-arrow"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i></span></button>
+        </form>
+        <p class="auth-switch">Need a staff account? <a href="/register">Create one here</a></p>
+      </section>
+      <footer class="auth-footer">A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</footer>
+    </main>
+  </body>
+</html>

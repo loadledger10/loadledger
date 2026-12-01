@@ -1,0 +1,26 @@
+<% const buyerType = load.buyerType === 'company' ? 'company' : 'private'; %>
+<article class="load-item" data-id="<%= load.id %>" data-status="<%= load.status %>" data-created-at="<%= load.createdAt %>" data-tons="<%= load.tons %>" data-amount="<%= load.amount %>">
+  <div class="load-item-top">
+    <div class="load-identity">
+      <% if (load.receipt) { %>
+        <img class="load-thumb" src="<%= load.receipt %>" alt="Receipt for <%= load.lorryNumber %>">
+      <% } else { %>
+        <span class="load-thumb thumb-placeholder"><i class="fa-solid fa-receipt" aria-hidden="true"></i></span>
+      <% } %>
+      <div class="load-details">
+        <span class="load-lorry"><%= load.lorryNumber %></span>
+        <span class="load-date"><%= new Date(load.createdAt).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) %></span>
+        <span class="buyer-label buyer-<%= buyerType %>"><i class="fa-solid <%= buyerType === 'company' ? 'fa-building' : 'fa-user' %>" aria-hidden="true"></i> <%= buyerType === 'company' ? 'Company' : 'Private' %> · KES <%= buyerRates[buyerType] %>/ton</span>
+      </div>
+    </div>
+    <% if (isAdmin) { %>
+      <button class="status-chip status-<%= load.status.toLowerCase() %>" type="button" data-status="<%= load.status %>" aria-label="Payment status <%= load.status %>. Tap to change"><span class="status-dot"></span><%= load.status %><span class="status-cycle"><i class="fa-solid fa-rotate" aria-hidden="true"></i></span></button>
+    <% } else { %>
+      <span class="status-chip status-<%= load.status.toLowerCase() %>" aria-label="Payment status <%= load.status %>"><span class="status-dot"></span><%= load.status %></span>
+    <% } %>
+  </div>
+  <div class="load-item-bottom">
+    <div class="load-metrics"><span><strong><%= load.tons.toLocaleString('en-KE', { maximumFractionDigits: 2 }) %></strong> tons</span><span class="metric-divider"></span><span><small>KES</small> <strong><%= load.amount.toLocaleString('en-KE', { maximumFractionDigits: 2 }) %></strong></span></div>
+    <% if (load.signature) { %><img class="load-signature" src="<%= load.signature %>" alt="Signature for <%= load.lorryNumber %>"><% } else { %><span class="unsigned-label">NO SIGNATURE</span><% } %>
+  </div>
+</article>

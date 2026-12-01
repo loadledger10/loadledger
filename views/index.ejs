@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f2">
+    <title>Load Ledger — Field records, made simple</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/admin" aria-label="Load Ledger home">
+          <span class="brand-mark" aria-hidden="true">
+            <i class="fa-solid fa-truck-fast"></i>
+          </span>
+          <span class="brand-name">load<span>ledger</span></span>
+        </a>
+        <div class="topbar-right">
+          <a class="topbar-link" href="/users"><i class="fa-solid fa-users" aria-hidden="true"></i> Accounts</a><a class="topbar-link" href="/backup"><i class="fa-solid fa-download" aria-hidden="true"></i> Backup</a>
+          <span class="user-label"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <%= user.username %></span>
+          <form action="/logout" method="post"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+          <span class="today-label"><span class="live-dot"></span> Your daily overview</span>
+          <span class="date-pill" id="today-date"></span>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> THE PAPERWORK, SORTED</div>
+          <h1>Every load.<br><span>One clear record.</span></h1>
+          <p>Keep receipts, signatures, and payments together.<br class="desktop-break"> Less chasing, more moving.</p>
+        </div>
+        <div class="hero-stamp" aria-hidden="true">
+          <span class="stamp-top">YOUR LOADS</span>
+          <span class="stamp-number"><%= String(stats.totalLoads).padStart(2, '0') %></span>
+          <span class="stamp-bottom">TRACKED &amp; TIDY</span>
+        </div>
+        <svg class="hero-squiggle" viewBox="0 0 370 95" fill="none" aria-hidden="true">
+          <path d="M2 61c54-5 60-47 117-43 57 4 41 61 98 62 57 1 54-57 105-66 16-3 31 1 46 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 7"/>
+          <path d="m355 14 13 8-14 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="3" cy="61" r="4" fill="currentColor"/>
+        </svg>
+      </section>
+
+      <section class="stats-grid" aria-label="Load summary">
+        <button class="stat-card stat-card-primary" type="button" data-sort="recent" aria-pressed="true" aria-controls="load-list" aria-label="Show recent loads">
+          <div class="stat-top"><span class="stat-icon icon-loads"><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i></span><span class="stat-label">TOTAL LOADS</span></div>
+          <div class="stat-value" id="stat-loads"><%= stats.totalLoads %></div>
+          <div class="stat-foot">click to show newest loads</div>
+          <span class="stat-decoration">01</span>
+        </button>
+        <button class="stat-card" type="button" data-sort="tons" aria-pressed="false" aria-controls="load-list" aria-label="Sort loads by tonnage">
+          <div class="stat-top"><span class="stat-icon icon-tons"><i class="fa-solid fa-weight-hanging" aria-hidden="true"></i></span><span class="stat-label">TOTAL TONNAGE</span></div>
+          <div class="stat-value"><span id="stat-tons"><%= stats.totalTons.toLocaleString('en-KE', { maximumFractionDigits: 2 }) %></span><small>t</small></div>
+          <div class="stat-foot">click to rank by tonnage</div>
+          <span class="stat-decoration">02</span>
+        </button>
+        <button class="stat-card" type="button" data-sort="amount" aria-pressed="false" aria-controls="load-list" aria-label="Sort loads by amount">
+          <div class="stat-top"><span class="stat-icon icon-money"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i></span><span class="stat-label">TOTAL AMOUNT</span></div>
+          <div class="stat-value stat-currency"><small>KES</small><span id="stat-amount"><%= stats.totalAmount.toLocaleString('en-KE', { maximumFractionDigits: 2 }) %></span></div>
+          <div class="stat-foot">click to rank by amount</div>
+          <span class="stat-decoration">03</span>
+        </button>
+      </section>
+
+      <div class="content-grid">
+        <%- include('partials/load-form', {
+          buyerRates,
+          formError,
+          formValues,
+          successMessage,
+          formTitle: 'Log a load',
+          formSubtitle: 'A few details and you’re done.',
+          formStep: '01 / 02',
+        }) %>
+
+        <section class="panel recent-panel">
+          <div class="panel-heading recent-heading">
+            <div>
+              <div class="section-kicker">THE LATEST <i class="fa-solid fa-sparkles" aria-hidden="true"></i></div>
+              <h2>Recent loads</h2>
+              <p class="panel-subtitle">Your records, all in one place.</p>
+            </div>
+            <span class="record-count" id="record-count"><%= loads.length %> <span>RECORD<%= loads.length === 1 ? '' : 'S' %></span></span>
+          </div>
+
+          <div class="load-tools">
+            <div class="filter-tabs" role="group" aria-label="Filter loads by payment status">
+              <button class="filter-button is-active" type="button" data-filter="All" aria-pressed="true">All <span class="filter-count" data-count="All"><%= loads.length %></span></button>
+              <button class="filter-button" type="button" data-filter="Pending" aria-pressed="false">Pending <span class="filter-count" data-count="Pending">0</span></button>
+              <button class="filter-button" type="button" data-filter="Paid" aria-pressed="false">Paid <span class="filter-count" data-count="Paid">0</span></button>
+              <button class="filter-button" type="button" data-filter="Disputed" aria-pressed="false">Disputed <span class="filter-count" data-count="Disputed">0</span></button>
+            </div>
+            <span class="sort-message" id="sort-message" aria-live="polite">Newest first</span>
+          </div>
+
+          <div class="load-list" id="load-list">
+            <div class="filter-empty" id="filter-empty" hidden>No loads with this payment status yet.</div>
+            <% if (loads.length === 0) { %>
+              <div class="empty-state" id="empty-state">
+                <div class="empty-illustration" aria-hidden="true">
+                  <span class="empty-sun"></span>                  <span class="empty-box"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span><span class="empty-line"></span>
+                </div>
+                <h3>Nothing on the books. Yet.</h3>
+                <p>Your first load goes here. Go on, make it official.</p>
+                <span class="empty-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-left"></i></span>
+              </div>
+            <% } else { %>
+              <% loads.forEach((load) => { %>
+                <%- include('partials/load-item', { load, buyerRates, isAdmin: true }) %>
+              <% }); %>
+            <% } %>
+          </div>
+          <div class="list-footer"><span class="footer-dot"></span> That’s everything, for now.</div>
+        </section>
+      </div>
+
+      <section class="panel staff-inbox-panel">
+        <div class="panel-heading recent-heading">
+          <div>
+            <div class="section-kicker">STAFF INBOX</div>
+            <h2>Messages from staff</h2>
+            <p class="panel-subtitle">Problems reported by staff members.</p>
+          </div>
+          <span class="record-count"><%= staffMessages.length %> <span>MESSAGE<%= staffMessages.length === 1 ? '' : 'S' %></span></span>
+        </div>
+        <% if (staffMessages.length === 0) { %>
+          <p class="staff-inbox-empty">No staff messages yet.</p>
+        <% } else { %>
+          <div class="staff-message-list">
+            <% staffMessages.forEach((staffMessage) => { %>
+              <article class="staff-message-item">
+                <div class="staff-message-meta">
+                  <strong><%= staffMessage.username %></strong>
+                  <time datetime="<%= staffMessage.createdAt %>"><%= new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(staffMessage.createdAt)) %></time>
+                </div>
+                <p><%= staffMessage.message %></p>
+              </article>
+            <% }); %>
+          </div>
+        <% } %>
+      </section>
+
+      <footer class="page-footer"><span>LOAD LEDGER</span><span>A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</span><span>BUILT FOR THE ROAD</span></footer>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

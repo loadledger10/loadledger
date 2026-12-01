@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f2">
+    <title>Initial setup — Load Ledger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="auth-shell">
+      <a class="brand" href="/setup" aria-label="Load Ledger setup">
+        <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-truck-fast"></i></span>
+        <span class="brand-name">load<span>ledger</span></span>
+      </a>
+      <section class="panel auth-panel">
+        <div class="section-kicker">FIRST-TIME SETUP</div>
+        <h1>Create the administrator</h1>
+        <p class="panel-subtitle">This first account can manage users, view load records, and download backups.</p>
+        <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
+        <form action="/setup" method="post">
+          <div class="field">
+            <label for="username">ADMIN USERNAME</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= username %>" autocomplete="username" minlength="3" maxlength="30" required autofocus></div>
+          </div>
+          <div class="field">
+            <label for="password">PASSWORD</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
+            <small class="amount-hint">Use at least 12 characters. Save it somewhere secure.</small>
+          </div>
+          <button class="submit-button" type="submit"><span>Create administrator</span><span class="button-arrow"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></button>
+        </form>
+      </section>
+      <footer class="auth-footer">A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f2">
+    <title>Accounts — Load Ledger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/admin" aria-label="Load Ledger dashboard">
+          <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-truck-fast"></i></span>
+          <span class="brand-name">load<span>ledger</span></span>
+        </a>
+        <div class="topbar-right">
+          <a class="topbar-link" href="/admin"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Admin dashboard</a>
+          <span class="user-label"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <%= user.username %></span>
+          <form action="/logout" method="post"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+        </div>
+      </header>
+
+      <section class="users-layout">
+        <section class="panel">
+          <div class="section-kicker">ACCESS CONTROL</div>
+          <h1>Team accounts</h1>
+          <p class="panel-subtitle">Staff can submit loads. Administrators can also see every load, change payment status, manage accounts and download backups.</p>
+          <% if (successMessage) { %><p class="form-success" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> <%= successMessage %></p><% } %>
+          <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
+          <form action="/users" method="post">
+            <div class="field">
+              <label for="username">USERNAME</label>
+              <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= formUsername %>" autocomplete="off" minlength="3" maxlength="30" required></div>
+            </div>
+            <div class="field">
+              <label for="password">TEMPORARY PASSWORD</label>
+              <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
+              <small class="amount-hint">At least 12 characters. Share it securely with the account holder.</small>
+            </div>
+            <div class="field">
+              <label for="role">ACCOUNT ACCESS</label>
+              <div class="select-wrap">
+                <select id="role" name="role" required>
+                  <option value="staff">Staff — submit loads only</option>
+                  <option value="admin">Administrator — manage records and accounts</option>
+                </select>
+                <span class="select-arrow"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+              </div>
+            </div>
+            <button class="submit-button" type="submit"><span>Create account</span><span class="button-arrow"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span></button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="section-kicker">CURRENT USERS</div>
+          <h2>Accounts</h2>
+          <div class="user-list">
+            <% users.forEach((account) => { %>
+              <article class="user-item">
+                <div class="user-item-details">
+                  <strong><%= account.username %></strong>
+                  <span><%= account.role === 'admin' ? 'Administrator' : 'Staff' %></span>
+                </div>
+                <% if (account.id === user.id) { %>
+                  <span class="current-user-label">YOU</span>
+                <% } else { %>
+                  <form action="/users/<%= encodeURIComponent(account.id) %>/delete" method="post" onsubmit="return confirm('Delete this account?');">
+                    <button class="delete-user-button" type="submit" aria-label="Delete <%= account.username %>"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                  </form>
+                <% } %>
+              </article>
+            <% }); %>
+          </div>
+          <a class="backup-button" href="/backup"><i class="fa-solid fa-download" aria-hidden="true"></i> Download database &amp; receipt backup</a>
+        </section>
+      </section>
+      <footer class="page-footer"><span>LOAD LEDGER</span><span>A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</span><span>BUILT FOR THE ROAD</span></footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "lorry-load-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A simple lorry load and receipt tracker",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "^6.7.2",
+    "ejs": "^3.1.10",
+    "express": "^5.1.0",
+    "multer": "^2.0.2",
+    "yazl": "^3.3.1"
+  }
+}

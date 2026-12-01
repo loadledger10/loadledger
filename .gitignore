@@ -1,0 +1,7 @@
+node_modules/
+public/uploads/*
+!public/uploads/.gitkeep
+data/loads.json
+data/loads.json.tmp
+data/*.sqlite
+data/*.sqlite-*

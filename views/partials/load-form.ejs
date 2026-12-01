@@ -1,0 +1,109 @@
+<section class="panel entry-panel">
+  <div class="panel-heading">
+    <div>
+      <div class="section-kicker">NEW ENTRY <i class="fa-solid fa-sparkles" aria-hidden="true"></i></div>
+      <h2><%= formTitle %></h2>
+      <p class="panel-subtitle"><%= formSubtitle %></p>
+    </div>
+    <span class="step-badge"><%= formStep %></span>
+  </div>
+
+  <form id="load-form" action="/loads" method="post" enctype="multipart/form-data">
+    <div class="field">
+      <label for="lorry-number">LORRY NUMBER <span class="required">*</span></label>
+      <div class="input-wrap plate-input">
+        <span class="input-prefix" aria-hidden="true"><i class="fa-solid fa-truck"></i></span>
+        <input id="lorry-number" name="lorryNumber" type="text" placeholder="e.g. KDA 245X" maxlength="50" autocomplete="off" value="<%= formValues.lorryNumber || '' %>" required>
+      </div>
+    </div>
+
+    <div class="field buyer-field">
+      <span class="field-label">SUGARCANE FOR <span class="required">*</span></span>
+      <div class="buyer-options" role="radiogroup" aria-label="Choose who the sugarcane is for">
+        <label class="buyer-option">
+          <input type="radio" name="buyerType" value="company" data-rate="<%= buyerRates.company %>" <%= formValues.buyerType === 'company' ? 'checked' : '' %> required>
+          <span class="buyer-option-content">
+            <span class="buyer-option-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></span>
+            <span class="buyer-copy"><strong>Company</strong><small>KES 175 / ton</small></span>
+            <i class="buyer-check fa-solid fa-check" aria-hidden="true"></i>
+          </span>
+        </label>
+        <label class="buyer-option">
+          <input type="radio" name="buyerType" value="private" data-rate="<%= buyerRates.private %>" <%= formValues.buyerType === 'private' ? 'checked' : '' %>>
+          <span class="buyer-option-content">
+            <span class="buyer-option-icon"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+            <span class="buyer-copy"><strong>Private</strong><small>KES 155 / ton</small></span>
+            <i class="buyer-check fa-solid fa-check" aria-hidden="true"></i>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="field">
+        <label for="tons">TONS <span class="required">*</span></label>
+        <div class="input-wrap">
+          <input id="tons" name="tons" type="number" min="0.01" step="0.01" placeholder="0.00" value="<%= formValues.tons || '' %>" required>
+          <span class="input-suffix">TONS</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="amount">CALCULATED AMOUNT</label>
+        <div class="input-wrap">
+          <span class="input-prefix currency-prefix">KES</span>
+          <input id="amount" name="amount" type="number" min="0" step="0.01" placeholder="Select buyer" readonly aria-describedby="amount-hint">
+        </div>
+        <small class="amount-hint" id="amount-hint">Choose a buyer type to calculate the total.</small>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="status">PAYMENT STATUS</label>
+      <div class="select-wrap">
+        <select id="status" name="status">
+          <option value="Pending" <%= formValues.status === 'Pending' ? 'selected' : '' %>>Pending</option>
+          <option value="Paid" <%= formValues.status === 'Paid' ? 'selected' : '' %>>Paid</option>
+          <option value="Disputed" <%= formValues.status === 'Disputed' ? 'selected' : '' %>>Disputed</option>
+        </select>
+        <span class="select-arrow"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="receipt">RECEIPT PHOTO</label>
+        <span class="optional-note">OPTIONAL</span>
+      </div>
+      <label class="receipt-upload" for="receipt">
+        <input id="receipt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        <span class="upload-placeholder" id="upload-placeholder">
+          <span class="upload-icon"><i class="fa-solid fa-camera" aria-hidden="true"></i></span>
+          <span class="upload-copy"><strong>Tap to take a photo</strong><small>or choose a JPG, PNG, or WebP · 5 MB max</small></span>
+          <span class="upload-browse">BROWSE</span>
+        </span>
+        <img id="receipt-preview" class="receipt-preview" alt="Receipt preview">
+        <span id="change-photo" class="change-photo" hidden>CHANGE PHOTO</span>
+      </label>
+    </div>
+
+    <div class="field signature-field">
+      <div class="label-row">
+        <label for="signature-pad">SIGNATURE</label>
+        <button type="button" class="text-button" id="clear-signature">CLEAR <i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+      </div>
+      <div class="signature-wrap">
+        <canvas id="signature-pad" aria-label="Draw signature here"></canvas>
+        <span class="signature-hint" id="signature-hint">Sign here with your finger or mouse</span>
+        <span class="signature-rule"></span>
+      </div>
+      <input type="hidden" name="signature" id="signature-data" value="<%= formValues.signature || '' %>">
+    </div>
+
+    <p class="form-error" id="form-error" role="alert" <%= formError ? '' : 'hidden' %>><%= formError %></p>
+    <p class="form-success" role="status" <%= successMessage ? '' : 'hidden' %>><i class="fa-solid fa-check" aria-hidden="true"></i> <%= successMessage %></p>
+    <button type="submit" class="submit-button" id="submit-button">
+      <span>Save this load</span><span class="button-arrow"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
+    </button>
+    <p class="secure-note"><i class="fa-solid fa-check" aria-hidden="true"></i> <span id="save-status">Your load will be saved securely.</span></p>
+  </form>
+</section>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eef3ed">
+    <title>Staff loads — Load Ledger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body class="staff-page">
+    <main class="staff-shell">
+      <header class="staff-topbar">
+        <a class="brand" href="/staff" aria-label="Staff home">
+          <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-truck-fast"></i></span>
+          <span class="brand-name">load<span>ledger</span></span>
+        </a>
+        <div class="staff-account">
+          <span class="staff-role"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> STAFF</span>
+          <span class="user-label"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <%= user.username %></span>
+          <form action="/logout" method="post"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+        </div>
+      </header>
+
+      <section class="staff-intro">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> DAILY LOADS</div>
+          <h1>Loads posted <span>today.</span></h1>
+          <p>View today’s posted loads. Send a message to the admin if you notice a problem.</p>
+        </div>
+        <div class="staff-date-card">
+          <span class="staff-date-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i> TODAY · EAT</span>
+          <strong id="today-date"></strong>
+        </div>
+      </section>
+
+      <div class="staff-workspace">
+        <section class="panel staff-today-panel">
+          <div class="panel-heading recent-heading">
+            <div>
+              <div class="section-kicker">TODAY’S RECORDS <i class="fa-solid fa-sparkles" aria-hidden="true"></i></div>
+              <h2>Loads posted today</h2>
+              <p class="panel-subtitle">Only today’s loads are shown here.</p>
+            </div>
+            <span class="record-count"><%= loads.length %> <span>LOAD<%= loads.length === 1 ? '' : 'S' %></span></span>
+          </div>
+          <div class="load-tools staff-load-tools">
+            <div class="filter-tabs" role="group" aria-label="Filter loads by payment status">
+              <button class="filter-button is-active" type="button" data-filter="All" aria-pressed="true">All <span class="filter-count"><%= loads.length %></span></button>
+              <button class="filter-button" type="button" data-filter="Pending" aria-pressed="false">Pending <span class="filter-count"><%= loads.filter((load) => load.status === 'Pending').length %></span></button>
+              <button class="filter-button" type="button" data-filter="Paid" aria-pressed="false">Paid <span class="filter-count"><%= loads.filter((load) => load.status === 'Paid').length %></span></button>
+              <button class="filter-button" type="button" data-filter="Disputed" aria-pressed="false">Disputed <span class="filter-count"><%= loads.filter((load) => load.status === 'Disputed').length %></span></button>
+            </div>
+            <div class="load-search">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <input id="load-search" type="search" aria-label="Search loads by lorry number" placeholder="Search lorry number">
+            </div>
+          </div>
+          <div class="load-list" id="load-list">
+            <div class="filter-empty" id="filter-empty" hidden>No loads with this payment status yet.</div>
+            <% if (loads.length === 0) { %>
+              <div class="empty-state" id="empty-state">
+                <div class="empty-illustration" aria-hidden="true">
+                  <span class="empty-sun"></span><span class="empty-box"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span><span class="empty-line"></span>
+                </div>
+                <h3>No loads have been posted today.</h3>
+                <p>Loads posted today will appear here.</p>
+              </div>
+            <% } else { %>
+              <% loads.forEach((load) => { %>
+                <%- include('partials/load-item', { load, buyerRates, isAdmin: false }) %>
+              <% }); %>
+            <% } %>
+          </div>
+          <div class="list-footer"><span class="footer-dot"></span> Today’s entries only</div>
+        </section>
+
+        <section class="panel staff-message-panel">
+          <div class="panel-heading recent-heading">
+            <div>
+              <div class="section-kicker">NEED HELP?</div>
+              <h2>Message the admin</h2>
+              <p class="panel-subtitle">Report a problem with a load or the page.</p>
+            </div>
+          </div>
+          <% if (reportSuccess) { %><p class="form-success" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> <%= reportSuccess %></p><% } %>
+          <% if (reportError) { %><p class="form-error" role="alert"><%= reportError %></p><% } %>
+          <form action="/staff/messages" method="post">
+            <div class="field">
+              <label for="message">YOUR MESSAGE</label>
+              <textarea class="report-textarea" id="message" name="message" rows="5" maxlength="2000" required placeholder="Describe the problem for the admin."><%= reportValue %></textarea>
+            </div>
+            <button class="submit-button" type="submit"><span>Send message</span><span class="button-arrow"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></span></button>
+          </form>
+        </section>
+      </div>
+
+      <footer class="page-footer"><span>STAFF</span><span>A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</span><span>LOAD LEDGER</span></footer>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
