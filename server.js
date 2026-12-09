@@ -5,17 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { pipeline } = require('node:stream/promises');
-const { DatabaseSync } = require('node:sqlite');
+const { Pool } = require('pg');
 const express = require('express');
 const multer = require('multer');
 const yazl = require('yazl');
 
 const app = express();
 const port = process.env.PORT || 3000;
-const dataDirectory = path.join(__dirname, 'data');
-const uploadDirectory = path.join(__dirname, 'public', 'uploads');
-const loadsFile = path.join(dataDirectory, 'loads.json');
-const databaseFile = path.join(dataDirectory, 'loads.sqlite');
+const onVercel = Boolean(process.env.VERCEL);
+const uploadDirectory = onVercel ? '/tmp/loadledger-uploads' : path.join(__dirname, 'public', 'uploads');
 const allowedStatuses = new Set(['Pending', 'Paid', 'Disputed']);
 const buyerRates = Object.freeze({ company: 175, private: 155 });
 const allowedBuyerTypes = new Set(Object.keys(buyerRates));
@@ -73,19 +71,29 @@ app.use('/vendor/fontawesome', express.static(path.join(__dirname, 'node_modules
 app.use('/uploads', requireReceiptAccess, express.static(uploadDirectory));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
-let database;
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+
+async function queryRows(text, params = []) {
+  const result = await pool.query(text, params);
+  return result.rows;
+}
+
+async function queryOne(text, params = []) {
+  const rows = await queryRows(text, params);
+  return rows[0] || null;
+}
 
 const loadSelect = `
     SELECT
       id,
-      lorry_number AS lorryNumber,
+      lorry_number AS "lorryNumber",
       tons,
       amount,
-      buyer_type AS buyerType,
+      buyer_type AS "buyerType",
       status,
       signature,
       receipt,
-      created_at AS createdAt
+      created_at AS "createdAt"
     FROM loads
   `;
 
@@ -96,8 +104,8 @@ function mapLoads(loads) {
   }));
 }
 
-function getLoads() {
-  return mapLoads(database.prepare(`${loadSelect} ORDER BY created_at DESC`).all());
+async function getLoads() {
+  return mapLoads(await queryRows(`${loadSelect} ORDER BY created_at DESC`));
 }
 
 function getNairobiDayRange() {
@@ -115,23 +123,23 @@ function getNairobiDayRange() {
   return [new Date(midnightUtc).toISOString(), new Date(midnightUtc + 24 * 60 * 60 * 1000).toISOString()];
 }
 
-function getLoadsForToday() {
+async function getLoadsForToday() {
   const [start, end] = getNairobiDayRange();
-  return mapLoads(database.prepare(`
+  return mapLoads(await queryRows(`
     ${loadSelect}
-    WHERE created_at >= ? AND created_at < ?
+    WHERE created_at >= $1 AND created_at < $2
     ORDER BY created_at DESC
-  `).all(start, end));
+  `, [start, end]));
 }
 
-function getStats() {
-  const stats = database.prepare(`
+async function getStats() {
+  const stats = await queryOne(`
     SELECT
-      COUNT(*) AS totalLoads,
-      COALESCE(SUM(tons), 0) AS totalTons,
-      COALESCE(SUM(amount), 0) AS totalAmount
+      COUNT(*) AS "totalLoads",
+      COALESCE(SUM(tons), 0) AS "totalTons",
+      COALESCE(SUM(amount), 0) AS "totalAmount"
     FROM loads
-  `).get();
+  `);
   return {
     totalLoads: Number(stats.totalLoads),
     totalTons: Number(stats.totalTons),
@@ -139,123 +147,59 @@ function getStats() {
   };
 }
 
-function initializeDatabase() {
-  database = new DatabaseSync(databaseFile);
-  database.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
-    PRAGMA busy_timeout = 5000;
-
-    CREATE TABLE IF NOT EXISTS loads (
-      id TEXT PRIMARY KEY,
-      lorry_number TEXT NOT NULL,
-      tons REAL NOT NULL CHECK (tons > 0),
-      amount REAL NOT NULL CHECK (amount >= 0),
-      buyer_type TEXT NOT NULL DEFAULT 'private' CHECK (buyer_type IN ('company', 'private')),
-      status TEXT NOT NULL CHECK (status IN ('Pending', 'Paid', 'Disputed')),
-      signature TEXT,
-      receipt TEXT,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS loads_created_at_idx ON loads(created_at);
-
-    CREATE TABLE IF NOT EXISTS app_metadata (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS auth_users (
-      id TEXT PRIMARY KEY,
-      username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS auth_sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS staff_messages (
-      id TEXT PRIMARY KEY,
-      username TEXT NOT NULL,
-      message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 2000),
-      created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS auth_sessions_expiry_idx ON auth_sessions(expires_at);
-    CREATE INDEX IF NOT EXISTS staff_messages_created_at_idx ON staff_messages(created_at);
-  `);
-  const loadColumns = database.prepare('PRAGMA table_info(loads)').all();
-  if (!loadColumns.some((column) => column.name === 'buyer_type')) {
-    database.exec(`
-      ALTER TABLE loads
-      ADD COLUMN buyer_type TEXT NOT NULL DEFAULT 'private'
-      CHECK (buyer_type IN ('company', 'private'))
-    `);
+async function initializeDatabase() {
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is not set. Connect the Neon database to this project.');
   }
-}
-
-async function migrateLegacyLoads() {
-  const migration = database.prepare('SELECT value FROM app_metadata WHERE key = ?').get('legacy_json_imported');
-  if (migration) return;
-
-  let legacyLoads = [];
+  const client = await pool.connect();
   try {
-    legacyLoads = JSON.parse(await fs.readFile(loadsFile, 'utf8'));
-    if (!Array.isArray(legacyLoads)) {
-      throw new Error('Legacy load data must be a JSON array.');
-    }
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-
-  const insertLoad = database.prepare(`
-    INSERT OR IGNORE INTO loads (id, lorry_number, tons, amount, buyer_type, status, signature, receipt, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    legacyLoads.forEach((load, index) => {
-      const validLoad = load
-        && typeof load.id === 'string'
-        && typeof load.lorryNumber === 'string'
-        && Number.isFinite(load.tons)
-        && load.tons > 0
-        && Number.isFinite(load.amount)
-        && load.amount >= 0
-        && (load.buyerType === undefined || allowedBuyerTypes.has(load.buyerType))
-        && allowedStatuses.has(load.status)
-        && typeof load.createdAt === 'string'
-        && (load.signature === null || typeof load.signature === 'string')
-        && (load.receipt === null || typeof load.receipt === 'string');
-      if (!validLoad) {
-        throw new Error(`Legacy load record ${index + 1} is invalid.`);
-      }
-      insertLoad.run(
-        load.id,
-        load.lorryNumber,
-        load.tons,
-        load.amount,
-        allowedBuyerTypes.has(load.buyerType) ? load.buyerType : 'private',
-        load.status,
-        load.signature,
-        load.receipt,
-        load.createdAt,
+    await client.query('SELECT pg_advisory_lock(727001)');
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS loads (
+        id TEXT PRIMARY KEY,
+        lorry_number TEXT NOT NULL,
+        tons DOUBLE PRECISION NOT NULL CHECK (tons > 0),
+        amount DOUBLE PRECISION NOT NULL CHECK (amount >= 0),
+        buyer_type TEXT NOT NULL DEFAULT 'private' CHECK (buyer_type IN ('company', 'private')),
+        status TEXT NOT NULL CHECK (status IN ('Pending', 'Paid', 'Disputed')),
+        signature TEXT,
+        receipt TEXT,
+        created_at TEXT NOT NULL
       );
-    });
-    database.prepare('INSERT INTO app_metadata (key, value) VALUES (?, ?)').run(
-      'legacy_json_imported',
-      new Date().toISOString(),
-    );
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
+
+      CREATE INDEX IF NOT EXISTS loads_created_at_idx ON loads(created_at);
+
+      CREATE TABLE IF NOT EXISTS auth_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+        created_at TEXT NOT NULL
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_users_username_lower_idx ON auth_users (lower(username));
+
+      CREATE TABLE IF NOT EXISTS auth_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS auth_sessions_expiry_idx ON auth_sessions(expires_at);
+
+      CREATE TABLE IF NOT EXISTS staff_messages (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        message TEXT NOT NULL CHECK (char_length(message) BETWEEN 1 AND 2000),
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS staff_messages_created_at_idx ON staff_messages(created_at);
+    `);
+  } finally {
+    await client.query('SELECT pg_advisory_unlock(727001)').catch(() => {});
+    client.release();
   }
 }
 
@@ -293,8 +237,9 @@ function setupSecretMatches(candidate) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
-function userCount() {
-  return Number(database.prepare('SELECT COUNT(*) AS count FROM auth_users').get().count);
+async function userCount() {
+  const row = await queryOne('SELECT COUNT(*) AS count FROM auth_users');
+  return Number(row.count);
 }
 
 function normalizeUsername(value) {
@@ -337,40 +282,39 @@ function setSessionCookie(response, request, token) {
   response.setHeader('Set-Cookie', `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
 }
 
-function createSession(response, request, userId) {
+async function createSession(response, request, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = new Date();
   const expiresAt = new Date(now.getTime() + sessionLifetimeMs).toISOString();
-  database.prepare(`
+  await pool.query(`
     INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at)
-    VALUES (?, ?, ?, ?)
-  `).run(
+    VALUES ($1, $2, $3, $4)
+  `, [
     crypto.createHash('sha256').update(token).digest('hex'),
     userId,
     expiresAt,
     now.toISOString(),
-  );
+  ]);
   setSessionCookie(response, request, token);
 }
 
-function findSessionUser(request) {
+async function findSessionUser(request) {
   const token = sessionToken(request);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const user = database.prepare(`
+  return queryOne(`
     SELECT users.id, users.username, users.role
     FROM auth_sessions AS sessions
     JOIN auth_users AS users ON users.id = sessions.user_id
-    WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-  `).get(tokenHash, new Date().toISOString());
-  return user || null;
+    WHERE sessions.token_hash = $1 AND sessions.expires_at > $2
+  `, [tokenHash, new Date().toISOString()]);
 }
 
-function requireReceiptAccess(request, response, next) {
-  const user = findSessionUser(request);
+async function requireReceiptAccess(request, response, next) {
+  const user = await findSessionUser(request);
   if (!user) {
     clearSessionCookie(response, request);
-    response.redirect(userCount() > 0 ? '/login' : '/setup');
+    response.redirect((await userCount()) > 0 ? '/login' : '/setup');
     return;
   }
   if (user.role === 'admin') {
@@ -381,10 +325,10 @@ function requireReceiptAccess(request, response, next) {
   const filename = path.basename(request.path);
   const receiptPath = `/uploads/${filename}`;
   const [start, end] = getNairobiDayRange();
-  const todayReceipt = database.prepare(`
+  const todayReceipt = await queryOne(`
     SELECT 1 FROM loads
-    WHERE receipt = ? AND created_at >= ? AND created_at < ?
-  `).get(receiptPath, start, end);
+    WHERE receipt = $1 AND created_at >= $2 AND created_at < $3
+  `, [receiptPath, start, end]);
   if (!todayReceipt) {
     response.sendStatus(404);
     return;
@@ -392,22 +336,22 @@ function requireReceiptAccess(request, response, next) {
   next();
 }
 
-function requireAuth(request, response, next) {
-  const user = findSessionUser(request);
+async function requireAuth(request, response, next) {
+  const user = await findSessionUser(request);
   if (!user) {
     clearSessionCookie(response, request);
-    response.redirect(userCount() > 0 ? '/login' : '/setup');
+    response.redirect((await userCount()) > 0 ? '/login' : '/setup');
     return;
   }
   request.user = user;
   next();
 }
 
-function requireAdmin(request, response, next) {
-  const user = findSessionUser(request);
+async function requireAdmin(request, response, next) {
+  const user = await findSessionUser(request);
   if (!user) {
     clearSessionCookie(response, request);
-    response.redirect(userCount() > 0 ? '/login' : '/setup');
+    response.redirect((await userCount()) > 0 ? '/login' : '/setup');
     return;
   }
   if (user.role !== 'admin') {
@@ -444,50 +388,50 @@ function recordRateLimitedAttempt(attempts, ip) {
 }
 
 function getUsers() {
-  return database.prepare(`
-    SELECT id, username, role, created_at AS createdAt
+  return queryRows(`
+    SELECT id, username, role, created_at AS "createdAt"
     FROM auth_users
-    ORDER BY username COLLATE NOCASE
-  `).all();
+    ORDER BY lower(username)
+  `);
 }
 
-function renderUsersPage(response, options = {}) {
-  response.render('users', {
-    user: options.user,
-    users: getUsers(),
-    error: options.error || '',
-    successMessage: options.successMessage || '',
-    formUsername: options.formUsername || '',
-  });
+async function renderUsersPage(response, options = {}) {
+  try {
+    response.render('users', {
+      user: options.user,
+      users: await getUsers(),
+      error: options.error || '',
+      successMessage: options.successMessage || '',
+      formUsername: options.formUsername || '',
+    });
+  } catch (error) {
+    console.error('Could not render users page:', error);
+    if (!response.headersSent) response.status(500).send('Something went wrong.');
+  }
 }
 
 function getStaffMessages() {
-  return database.prepare(`
-    SELECT username, message, created_at AS createdAt
+  return queryRows(`
+    SELECT username, message, created_at AS "createdAt"
     FROM staff_messages
     ORDER BY created_at DESC
-  `).all();
+  `);
 }
 
 async function sendBackup(response) {
   const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'load-ledger-backup-'));
   try {
-    const snapshotPath = path.join(temporaryDirectory, 'loads.sqlite');
     const archivePath = path.join(temporaryDirectory, 'load-ledger-backup.zip');
-    const escapedSnapshotPath = snapshotPath.replace(/'/g, "''");
-    database.exec(`VACUUM INTO '${escapedSnapshotPath}'`);
-
-    const snapshot = new DatabaseSync(snapshotPath);
-    let receiptReferences;
-    try {
-      snapshot.prepare('DELETE FROM auth_sessions').run();
-      receiptReferences = snapshot.prepare('SELECT DISTINCT receipt FROM loads WHERE receipt IS NOT NULL').all();
-    } finally {
-      snapshot.close();
-    }
+    const backupData = {
+      exportedAt: new Date().toISOString(),
+      loads: await queryRows('SELECT * FROM loads ORDER BY created_at'),
+      auth_users: await queryRows('SELECT * FROM auth_users ORDER BY created_at'),
+      staff_messages: await queryRows('SELECT * FROM staff_messages ORDER BY created_at'),
+    };
+    const receiptReferences = await queryRows('SELECT DISTINCT receipt FROM loads WHERE receipt IS NOT NULL');
 
     const archive = new yazl.ZipFile();
-    archive.addFile(snapshotPath, 'data/loads.sqlite');
+    archive.addBuffer(Buffer.from(JSON.stringify(backupData, null, 2)), 'data/backup.json');
     for (const { receipt } of receiptReferences) {
       const prefix = '/uploads/';
       const filename = receipt.startsWith(prefix) ? receipt.slice(prefix.length) : '';
@@ -499,7 +443,7 @@ async function sendBackup(response) {
       archive.addFile(receiptPath, `receipts/${filename}`);
     }
     archive.addBuffer(
-      Buffer.from('Restore data/loads.sqlite to the app data folder. Copy files from receipts/ to public/uploads/. Sign-in sessions are not included.'),
+      Buffer.from('data/backup.json holds a JSON export of loads, accounts and staff messages from the Neon database. Copy files from receipts/ to public/uploads/. Sign-in sessions are not included.'),
       'RESTORE.txt',
     );
 
@@ -516,25 +460,35 @@ async function sendBackup(response) {
   }
 }
 
-function renderLoadPage(response, options = {}) {
+async function renderLoadPage(response, options = {}) {
   const isAdmin = options.user.role === 'admin';
-  response.render(isAdmin ? 'index' : 'staff', {
-    user: options.user,
-    isAdmin,
-    loads: isAdmin ? getLoads() : getLoadsForToday(),
-    stats: isAdmin ? getStats() : { totalLoads: 0, totalTons: 0, totalAmount: 0 },
-    staffMessages: isAdmin ? getStaffMessages() : [],
-    buyerRates,
-    formTitle: isAdmin ? 'Log a load' : 'New delivery',
-    formSubtitle: isAdmin ? 'A few details and you’re done.' : 'Complete the details before you leave the site.',
-    formStep: isAdmin ? '01 / 02' : 'LOAD ENTRY',
-    formError: options.formError || '',
-    formValues: options.formValues || {},
-    successMessage: options.successMessage || '',
-    reportError: options.reportError || '',
-    reportSuccess: options.reportSuccess || '',
-    reportValue: options.reportValue || '',
-  });
+  try {
+    const [loads, stats, staffMessages] = await Promise.all([
+      isAdmin ? getLoads() : getLoadsForToday(),
+      isAdmin ? getStats() : { totalLoads: 0, totalTons: 0, totalAmount: 0 },
+      isAdmin ? getStaffMessages() : [],
+    ]);
+    response.render(isAdmin ? 'index' : 'staff', {
+      user: options.user,
+      isAdmin,
+      loads,
+      stats,
+      staffMessages,
+      buyerRates,
+      formTitle: isAdmin ? 'Log a load' : 'New delivery',
+      formSubtitle: isAdmin ? 'A few details and you’re done.' : 'Complete the details before you leave the site.',
+      formStep: isAdmin ? '01 / 02' : 'LOAD ENTRY',
+      formError: options.formError || '',
+      formValues: options.formValues || {},
+      successMessage: options.successMessage || '',
+      reportError: options.reportError || '',
+      reportSuccess: options.reportSuccess || '',
+      reportValue: options.reportValue || '',
+    });
+  } catch (error) {
+    console.error('Could not render load page:', error);
+    if (!response.headersSent) response.status(500).send('Something went wrong.');
+  }
 }
 
 function dashboardPath(user) {
@@ -542,13 +496,11 @@ function dashboardPath(user) {
 }
 
 async function start() {
-  await fs.mkdir(dataDirectory, { recursive: true });
   await fs.mkdir(uploadDirectory, { recursive: true });
-  initializeDatabase();
-  await migrateLegacyLoads();
+  await initializeDatabase();
 
-  app.get('/setup', (request, response) => {
-    if (userCount() > 0) {
+  app.get('/setup', async (request, response) => {
+    if ((await userCount()) > 0) {
       response.redirect('/login');
       return;
     }
@@ -574,34 +526,39 @@ async function start() {
       return;
     }
 
+    const client = await pool.connect();
     try {
       const passwordHash = await hashPassword(password);
-      database.exec('BEGIN IMMEDIATE');
-      if (userCount() > 0) {
-        database.exec('ROLLBACK');
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(727002)');
+      const existing = await client.query('SELECT COUNT(*) AS count FROM auth_users');
+      if (Number(existing.rows[0].count) > 0) {
+        await client.query('ROLLBACK');
         response.redirect('/login');
         return;
       }
       const userId = crypto.randomUUID();
-      database.prepare(`
+      await client.query(`
         INSERT INTO auth_users (id, username, password_hash, role, created_at)
-        VALUES (?, ?, ?, 'admin', ?)
-      `).run(userId, username, passwordHash, new Date().toISOString());
-      database.exec('COMMIT');
-      createSession(response, request, userId);
+        VALUES ($1, $2, $3, 'admin', $4)
+      `, [userId, username, passwordHash, new Date().toISOString()]);
+      await client.query('COMMIT');
+      await createSession(response, request, userId);
       response.redirect('/admin');
     } catch (error) {
-      if (database.isTransaction) database.exec('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       next(error);
+    } finally {
+      client.release();
     }
   });
 
-  app.get('/register', (request, response) => {
-    if (userCount() === 0) {
+  app.get('/register', async (request, response) => {
+    if ((await userCount()) === 0) {
       response.redirect('/setup');
       return;
     }
-    const user = findSessionUser(request);
+    const user = await findSessionUser(request);
     if (user) {
       response.redirect(dashboardPath(user));
       return;
@@ -610,11 +567,11 @@ async function start() {
   });
 
   app.post('/register', async (request, response, next) => {
-    if (userCount() === 0) {
+    if ((await userCount()) === 0) {
       response.redirect('/setup');
       return;
     }
-    const signedInUser = findSessionUser(request);
+    const signedInUser = await findSessionUser(request);
     if (signedInUser) {
       response.redirect(dashboardPath(signedInUser));
       return;
@@ -651,33 +608,32 @@ async function start() {
 
     try {
       const passwordHash = await hashPassword(password);
-      database.exec('BEGIN IMMEDIATE');
-      const duplicate = database.prepare('SELECT 1 FROM auth_users WHERE username = ? COLLATE NOCASE').get(username);
-      if (duplicate) {
-        database.exec('ROLLBACK');
-        reject('That username is already taken. Choose another one.');
-        return;
-      }
       const userId = crypto.randomUUID();
-      database.prepare(`
-        INSERT INTO auth_users (id, username, password_hash, role, created_at)
-        VALUES (?, ?, ?, 'user', ?)
-      `).run(userId, username, passwordHash, new Date().toISOString());
-      database.exec('COMMIT');
-      createSession(response, request, userId);
+      try {
+        await pool.query(`
+          INSERT INTO auth_users (id, username, password_hash, role, created_at)
+          VALUES ($1, $2, $3, 'user', $4)
+        `, [userId, username, passwordHash, new Date().toISOString()]);
+      } catch (error) {
+        if (error.code === '23505') {
+          reject('That username is already taken. Choose another one.');
+          return;
+        }
+        throw error;
+      }
+      await createSession(response, request, userId);
       response.redirect(303, '/staff');
     } catch (error) {
-      if (database.isTransaction) database.exec('ROLLBACK');
       next(error);
     }
   });
 
-  app.get('/login', (request, response) => {
-    if (userCount() === 0) {
+  app.get('/login', async (request, response) => {
+    if ((await userCount()) === 0) {
       response.redirect('/setup');
       return;
     }
-    const user = findSessionUser(request);
+    const user = await findSessionUser(request);
     if (user) {
       response.redirect(dashboardPath(user));
       return;
@@ -703,9 +659,9 @@ async function start() {
     }
 
     try {
-      const user = database.prepare(`
-        SELECT id, password_hash, role FROM auth_users WHERE username = ? COLLATE NOCASE
-      `).get(username);
+      const user = await queryOne(`
+        SELECT id, password_hash, role FROM auth_users WHERE lower(username) = lower($1)
+      `, [username]);
       const validPassword = user
         ? await verifyPassword(password, user.password_hash)
         : await verifyPassword(password, dummyPasswordHash);
@@ -720,19 +676,19 @@ async function start() {
       }
 
       loginAttempts.delete(ip);
-      database.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(new Date().toISOString());
-      createSession(response, request, user.id);
+      await pool.query('DELETE FROM auth_sessions WHERE expires_at <= $1', [new Date().toISOString()]);
+      await createSession(response, request, user.id);
       response.redirect(dashboardPath(user));
     } catch (error) {
       next(error);
     }
   });
 
-  app.post('/logout', requireAuth, (request, response) => {
+  app.post('/logout', requireAuth, async (request, response) => {
     const token = sessionToken(request);
     if (token) {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      database.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(tokenHash);
+      await pool.query('DELETE FROM auth_sessions WHERE token_hash = $1', [tokenHash]);
     }
     clearSessionCookie(response, request);
     response.redirect('/login');
@@ -770,41 +726,44 @@ async function start() {
 
     try {
       const passwordHash = await hashPassword(password);
-      const duplicate = database.prepare('SELECT 1 FROM auth_users WHERE username = ? COLLATE NOCASE').get(username);
-      if (duplicate) {
-        reject('That username is already in use.');
-        return;
+      try {
+        await pool.query(`
+          INSERT INTO auth_users (id, username, password_hash, role, created_at)
+          VALUES ($1, $2, $3, $4, $5)
+        `, [crypto.randomUUID(), username, passwordHash, role === 'staff' ? 'user' : 'admin', new Date().toISOString()]);
+      } catch (error) {
+        if (error.code === '23505') {
+          reject('That username is already in use.');
+          return;
+        }
+        throw error;
       }
-      database.prepare(`
-        INSERT INTO auth_users (id, username, password_hash, role, created_at)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(crypto.randomUUID(), username, passwordHash, role === 'staff' ? 'user' : 'admin', new Date().toISOString());
       response.redirect('/users?created=1');
     } catch (error) {
       next(error);
     }
   });
 
-  app.post('/users/:id/delete', requireAdmin, (request, response) => {
+  app.post('/users/:id/delete', requireAdmin, async (request, response) => {
     if (request.params.id === request.user.id) {
       response.status(400);
       renderUsersPage(response, { user: request.user, error: 'You cannot delete the account you are using.' });
       return;
     }
-    const target = database.prepare('SELECT role FROM auth_users WHERE id = ?').get(request.params.id);
+    const target = await queryOne('SELECT role FROM auth_users WHERE id = $1', [request.params.id]);
     if (!target) {
       response.status(404).send('Account not found.');
       return;
     }
-    const administratorCount = Number(database.prepare(
+    const administratorCount = Number((await queryOne(
       "SELECT COUNT(*) AS count FROM auth_users WHERE role = 'admin'",
-    ).get().count);
+    )).count);
     if (target.role === 'admin' && administratorCount <= 1) {
       response.status(400);
       renderUsersPage(response, { user: request.user, error: 'The last administrator account cannot be deleted.' });
       return;
     }
-    database.prepare('DELETE FROM auth_users WHERE id = ?').run(request.params.id);
+    await pool.query('DELETE FROM auth_users WHERE id = $1', [request.params.id]);
     response.redirect('/users?deleted=1');
   });
 
@@ -839,7 +798,7 @@ async function start() {
     });
   });
 
-  app.post('/staff/messages', requireAuth, (request, response, next) => {
+  app.post('/staff/messages', requireAuth, async (request, response, next) => {
     if (request.user.role === 'admin') {
       response.redirect('/admin');
       return;
@@ -872,10 +831,10 @@ async function start() {
     }
 
     try {
-      database.prepare(`
+      await pool.query(`
         INSERT INTO staff_messages (id, username, message, created_at)
-        VALUES (?, ?, ?, ?)
-      `).run(crypto.randomUUID(), request.user.username, message, new Date().toISOString());
+        VALUES ($1, $2, $3, $4)
+      `, [crypto.randomUUID(), request.user.username, message, new Date().toISOString()]);
       response.redirect(303, '/staff?messageSent=1');
     } catch (error) {
       next(error);
@@ -948,10 +907,10 @@ async function start() {
       };
 
       try {
-        database.prepare(`
+        await pool.query(`
           INSERT INTO loads (id, lorry_number, tons, amount, buyer_type, status, signature, receipt, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `, [
           load.id,
           load.lorryNumber,
           load.tons,
@@ -961,7 +920,7 @@ async function start() {
           load.signature,
           load.receipt,
           load.createdAt,
-        );
+        ]);
       } catch (error) {
         if (receipt) {
           await fs.unlink(path.join(uploadDirectory, path.basename(receipt))).catch(() => {});
@@ -976,14 +935,14 @@ async function start() {
 
   app.patch('/loads/:id/status', requireAdmin, express.json(), async (request, response, next) => {
     try {
-      const currentLoad = database.prepare('SELECT status FROM loads WHERE id = ?').get(request.params.id);
+      const currentLoad = await queryOne('SELECT status FROM loads WHERE id = $1', [request.params.id]);
       if (!currentLoad) {
         response.status(404).json({ error: 'Load not found.' });
         return;
       }
       const statuses = ['Pending', 'Paid', 'Disputed'];
       const nextStatus = statuses[(statuses.indexOf(currentLoad.status) + 1) % statuses.length];
-      database.prepare('UPDATE loads SET status = ? WHERE id = ?').run(nextStatus, request.params.id);
+      await pool.query('UPDATE loads SET status = $1 WHERE id = $2', [nextStatus, request.params.id]);
       response.json({ status: nextStatus });
     } catch (error) {
       next(error);
@@ -1019,12 +978,19 @@ async function start() {
     response.status(500).send('Something went wrong.');
   });
 
-  app.listen(port, () => {
-    console.log(`Load ledger running at http://localhost:${port}`);
-  });
+  if (!onVercel) {
+    app.listen(port, () => {
+      console.log(`Load ledger running at http://localhost:${port}`);
+    });
+  }
 }
 
-start().catch((error) => {
+const ready = start().catch((error) => {
   console.error('Could not start the load ledger:', error);
   process.exitCode = 1;
 });
+
+module.exports = async (request, response) => {
+  await ready;
+  return app(request, response);
+};
