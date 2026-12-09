@@ -24,7 +24,7 @@
         <h1>Create your account</h1>
         <p class="panel-subtitle">Choose your own username and password.</p>
         <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
-        <form action="/register" method="post">
+        <form action="/register" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="field">
             <label for="username">USERNAME</label>
             <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= username %>" autocomplete="username" minlength="3" maxlength="30" required autofocus></div>

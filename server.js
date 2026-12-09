@@ -18,6 +18,8 @@ const allowedStatuses = new Set(['Pending', 'Paid', 'Disputed']);
 const buyerRates = Object.freeze({ company: 175, private: 155 });
 const allowedBuyerTypes = new Set(Object.keys(buyerRates));
 const sessionCookie = 'load_ledger_session';
+const csrfCookie = 'load_ledger_csrf';
+const csrfSecret = process.env.CSRF_SECRET || crypto.createHash('sha256').update(`csrf:${process.env.DATABASE_URL || 'local-development'}`).digest();
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const minimumPasswordLength = 12;
 const scrypt = promisify(crypto.scrypt);
@@ -67,6 +69,7 @@ app.use((request, response, next) => {
   next();
 });
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+app.use(csrfProtection);
 app.use('/vendor/fontawesome', express.static(path.join(__dirname, 'node_modules', '@fortawesome', 'fontawesome-free')));
 app.use('/uploads', requireReceiptAccess, express.static(uploadDirectory));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -273,13 +276,66 @@ function sessionToken(request) {
 
 function clearSessionCookie(response, request) {
   const secure = request.secure ? '; Secure' : '';
-  response.setHeader('Set-Cookie', `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  response.append('Set-Cookie', `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
 }
 
 function setSessionCookie(response, request, token) {
   const secure = request.secure ? '; Secure' : '';
   const maxAge = Math.floor(sessionLifetimeMs / 1000);
-  response.setHeader('Set-Cookie', `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+  response.append('Set-Cookie', `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
+}
+
+function readCookie(request, name) {
+  const cookie = String(request.headers.cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return cookie ? cookie.slice(name.length + 1) : '';
+}
+
+function csrfTokenFor(cookieValue) {
+  return crypto.createHmac('sha256', csrfSecret).update(cookieValue).digest('base64url');
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function csrfProtection(request, response, next) {
+  let cookieValue = readCookie(request, csrfCookie);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(cookieValue)) {
+    cookieValue = crypto.randomBytes(32).toString('base64url');
+    const secure = request.secure ? '; Secure' : '';
+    response.append('Set-Cookie', `${csrfCookie}=${cookieValue}; Path=/; HttpOnly; SameSite=Lax${secure}`);
+    request.csrfCookieIsNew = true;
+  }
+  const expected = csrfTokenFor(cookieValue);
+  response.locals.csrfToken = expected;
+
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    next();
+    return;
+  }
+
+  const origin = request.headers.origin;
+  if (origin) {
+    let originHost = '';
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      originHost = '';
+    }
+    if (originHost !== request.get('host')) {
+      response.status(403).type('text/plain').send('Request blocked: cross-site origin.');
+      return;
+    }
+  }
+
+  const submitted = request.get('x-csrf-token') || (request.body && request.body._csrf) || request.query._csrf || '';
+  if (request.csrfCookieIsNew || !safeEqual(submitted, expected)) {
+    response.status(403).type('text/plain').send('Security check failed. Reload the page and try again.');
+    return;
+  }
+  next();
 }
 
 async function createSession(response, request, userId) {

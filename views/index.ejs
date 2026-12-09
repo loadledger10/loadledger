@@ -25,7 +25,7 @@
         <div class="topbar-right">
           <a class="topbar-link" href="/users"><i class="fa-solid fa-users" aria-hidden="true"></i> Accounts</a><a class="topbar-link" href="/backup"><i class="fa-solid fa-download" aria-hidden="true"></i> Backup</a>
           <span class="user-label"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <%= user.username %></span>
-          <form action="/logout" method="post"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+          <form action="/logout" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
           <span class="today-label"><span class="live-dot"></span> Your daily overview</span>
           <span class="date-pill" id="today-date"></span>
         </div>
@@ -150,6 +150,7 @@
 
       <footer class="page-footer"><span>LOAD LEDGER</span><span>A product of Mayabi · © <%= new Date().getFullYear() %> Mayabi</span><span>BUILT FOR THE ROAD</span></footer>
     </main>
+    <meta name="csrf-token" content="<%= csrfToken %>">
     <script src="/app.js" defer></script>
   </body>
 </html>

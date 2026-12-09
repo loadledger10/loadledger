@@ -379,7 +379,10 @@ if (loadList) {
     const loadItem = statusButton.closest('.load-item');
     statusButton.disabled = true;
     try {
-      const response = await fetch(`/loads/${encodeURIComponent(loadItem.dataset.id)}/status`, { method: 'PATCH' });
+      const response = await fetch(`/loads/${encodeURIComponent(loadItem.dataset.id)}/status`, {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not update payment status.');
       const statusClass = `status-${result.status.toLowerCase()}`;

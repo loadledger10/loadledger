@@ -8,7 +8,7 @@
     <span class="step-badge"><%= formStep %></span>
   </div>
 
-  <form id="load-form" action="/loads" method="post" enctype="multipart/form-data">
+  <form id="load-form" action="/loads?_csrf=<%= encodeURIComponent(csrfToken) %>" method="post" enctype="multipart/form-data">
     <div class="field">
       <label for="lorry-number">LORRY NUMBER <span class="required">*</span></label>
       <div class="input-wrap plate-input">
