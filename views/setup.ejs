@@ -24,7 +24,7 @@
         <h1>Create the administrator</h1>
         <p class="panel-subtitle">This first account can manage users, view load records, and download backups.</p>
         <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
-        <form action="/setup" method="post">
+        <form action="/setup" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <% if (typeof requireSecret !== 'undefined' && requireSecret) { %>
           <div class="field">
             <label for="setupSecret">SETUP CODE</label>

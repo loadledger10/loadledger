@@ -23,7 +23,7 @@
         <div class="staff-account">
           <span class="staff-role"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> STAFF</span>
           <span class="user-label"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <%= user.username %></span>
-          <form action="/logout" method="post"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
+          <form action="/logout" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="topbar-link logout-link" type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out</button></form>
         </div>
       </header>
 
@@ -90,7 +90,7 @@
           </div>
           <% if (reportSuccess) { %><p class="form-success" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> <%= reportSuccess %></p><% } %>
           <% if (reportError) { %><p class="form-error" role="alert"><%= reportError %></p><% } %>
-          <form action="/staff/messages" method="post">
+          <form action="/staff/messages" method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="field">
               <label for="message">YOUR MESSAGE</label>
               <textarea class="report-textarea" id="message" name="message" rows="5" maxlength="2000" required placeholder="Describe the problem for the admin."><%= reportValue %></textarea>
