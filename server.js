@@ -43,7 +43,31 @@ const upload = multer({
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
-app.set('trust proxy', process.env.TRUST_PROXY === '1');
+app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1' || Boolean(process.env.VERCEL));
+app.use((request, response, next) => {
+  response.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: blob:",
+      "connect-src 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; '),
+  });
+  if (request.secure) {
+    response.set('Strict-Transport-Security', 'max-age=63072000');
+  }
+  next();
+});
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use('/vendor/fontawesome', express.static(path.join(__dirname, 'node_modules', '@fortawesome', 'fontawesome-free')));
 app.use('/uploads', requireReceiptAccess, express.static(uploadDirectory));
@@ -250,6 +274,23 @@ function getFormValues(body = {}) {
     status: String(body.status || 'Pending'),
     signature: String(body.signature || ''),
   };
+}
+
+function detectImageType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function setupSecretRequired() {
+  return Boolean(process.env.SETUP_SECRET);
+}
+
+function setupSecretMatches(candidate) {
+  const expected = crypto.createHash('sha256').update(String(process.env.SETUP_SECRET || '')).digest();
+  const actual = crypto.createHash('sha256').update(String(candidate || '')).digest();
+  return crypto.timingSafeEqual(expected, actual);
 }
 
 function userCount() {
@@ -511,12 +552,20 @@ async function start() {
       response.redirect('/login');
       return;
     }
-    response.render('setup', { error: '', username: '' });
+    response.render('setup', { error: '', username: '', requireSecret: setupSecretRequired() });
   });
 
   app.post('/setup', async (request, response, next) => {
     const username = normalizeUsername(request.body.username);
     const password = String(request.body.password || '');
+    if (setupSecretRequired() && !setupSecretMatches(request.body.setupSecret)) {
+      response.status(403).render('setup', {
+        error: 'The setup code is incorrect.',
+        username,
+        requireSecret: true,
+      });
+      return;
+    }
     if (!isValidUsername(username) || password.length < minimumPasswordLength || password.length > 200) {
       response.status(400).render('setup', {
         error: 'Use a 3–30 character username (letters, numbers, dot, underscore or hyphen) and a password of at least 12 characters.',
@@ -875,6 +924,10 @@ async function start() {
 
       let receipt = null;
       if (request.file) {
+        if (detectImageType(request.file.buffer) !== request.file.mimetype) {
+          reject('The receipt is not a valid JPG, PNG, or WebP image.');
+          return;
+        }
         const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[request.file.mimetype];
         const filename = `${crypto.randomUUID()}${extension}`;
         await fs.writeFile(path.join(uploadDirectory, filename), request.file.buffer);

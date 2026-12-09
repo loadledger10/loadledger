@@ -25,6 +25,13 @@
         <p class="panel-subtitle">This first account can manage users, view load records, and download backups.</p>
         <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
         <form action="/setup" method="post">
+          <% if (typeof requireSecret !== 'undefined' && requireSecret) { %>
+          <div class="field">
+            <label for="setupSecret">SETUP CODE</label>
+            <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-key" aria-hidden="true"></i></span><input id="setupSecret" name="setupSecret" type="password" autocomplete="off" maxlength="200" required></div>
+            <small class="amount-hint">Enter the setup code configured for this deployment.</small>
+          </div>
+          <% } %>
           <div class="field">
             <label for="username">ADMIN USERNAME</label>
             <div class="input-wrap"><span class="input-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span><input id="username" name="username" type="text" value="<%= username %>" autocomplete="username" minlength="3" maxlength="30" required autofocus></div>
