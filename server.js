@@ -12,8 +12,9 @@ const yazl = require('yazl');
 
 const app = express();
 const port = process.env.PORT || 3000;
-const dataDirectory = path.join(__dirname, 'data');
-const uploadDirectory = path.join(__dirname, 'public', 'uploads');
+const onVercel = Boolean(process.env.VERCEL);
+const dataDirectory = onVercel ? '/tmp/loadledger-data' : path.join(__dirname, 'data');
+const uploadDirectory = onVercel ? '/tmp/loadledger-uploads' : path.join(__dirname, 'public', 'uploads');
 const loadsFile = path.join(dataDirectory, 'loads.json');
 const databaseFile = path.join(dataDirectory, 'loads.sqlite');
 const allowedStatuses = new Set(['Pending', 'Paid', 'Disputed']);
@@ -1019,12 +1020,19 @@ async function start() {
     response.status(500).send('Something went wrong.');
   });
 
-  app.listen(port, () => {
-    console.log(`Load ledger running at http://localhost:${port}`);
-  });
+  if (!onVercel) {
+    app.listen(port, () => {
+      console.log(`Load ledger running at http://localhost:${port}`);
+    });
+  }
 }
 
-start().catch((error) => {
+const ready = start().catch((error) => {
   console.error('Could not start the load ledger:', error);
   process.exitCode = 1;
 });
+
+module.exports = async (request, response) => {
+  await ready;
+  return app(request, response);
+};
