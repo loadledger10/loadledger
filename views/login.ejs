@@ -20,7 +20,7 @@
       <section class="panel auth-panel">
         <div class="section-kicker">WELCOME BACK</div>
         <h1>Sign in to Load Ledger</h1>
-        <p class="panel-subtitle">Sign in with your staff or administrator account.</p>
+        <p class="panel-subtitle">Sign in with your account to continue.</p>
         <% if (successMessage) { %><p class="form-success" role="status"><i class="fa-solid fa-check" aria-hidden="true"></i> <%= successMessage %></p><% } %>
         <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
         <form action="/login" method="post">

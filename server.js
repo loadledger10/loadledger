@@ -370,7 +370,7 @@ function requireAdmin(request, response, next) {
     return;
   }
   if (user.role !== 'admin') {
-    response.status(403).send('Administrator access required.');
+    response.status(404).send('Not found');
     return;
   }
   request.user = user;
